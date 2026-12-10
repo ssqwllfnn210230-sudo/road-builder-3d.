@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Road Builder 3D</title>
+<meta name="theme-color" content="#172536">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#87b9dc;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 3px #222}
+#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#172536cc;border:2px solid #ffffff66;border-radius:14px;padding:8px 16px;text-align:center;min-width:220px}
+#title{font-weight:900;font-size:17px;letter-spacing:1px}#task{font-size:12px;margin-top:4px}
+#progress{height:8px;background:#ffffff55;border-radius:8px;margin-top:7px;overflow:hidden}#bar{height:100%;width:0;background:#7ce56c}
+#left{position:absolute;left:18px;bottom:18px;width:132px;height:132px;border-radius:50%;background:#10203055;border:3px solid #ffffff88;pointer-events:auto}
+#stick{position:absolute;left:39px;top:39px;width:48px;height:48px;border-radius:50%;background:#ffffffbb;border:2px solid white;box-shadow:0 3px 8px #0005}
+#right{position:absolute;right:16px;bottom:16px;display:flex;gap:10px;align-items:end;pointer-events:auto}
+.action{width:82px;height:72px;border:2px solid #ffffffaa;border-radius:16px;background:#172536cc;color:white;font-weight:800;font-size:12px;box-shadow:0 4px 0 #09121c;touch-action:none}
+.action:active,.action.selected{background:#367fbd}
+#crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22px;height:22px;z-index:2;pointer-events:none;opacity:.95}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;border:1px solid #1d2730;border-radius:2px;box-shadow:0 0 2px #000}
+#crosshair:before{width:2px;height:20px;left:10px;top:1px}
+#crosshair:after{height:2px;width:20px;left:1px;top:10px}
+#hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#172536aa;padding:7px 12px;border-radius:10px;font-size:12px;white-space:nowrap}
+#look{position:absolute;right:0;top:0;width:55%;height:70%;pointer-events:auto}
+#start{position:fixed;inset:0;background:linear-gradient(#17344dcc,#101b2ddd);display:flex;align-items:center;justify-content:center;z-index:5;color:white;text-align:center;padding:24px}
+#panel{max-width:390px;background:#24394c;border:2px solid #ffffff55;border-radius:22px;padding:24px;box-shadow:0 12px 35px #0008}
+#panel h1{margin:0 0 8px;font-size:28px}#panel p{line-height:1.45;color:#e3edf6}
+#play{border:0;border-radius:14px;background:#70d65e;color:#132416;font-size:18px;font-weight:900;padding:14px 30px}
+#rotate{display:none;position:fixed;inset:0;background:#142334;color:white;z-index:9;align-items:center;justify-content:center;text-align:center;padding:30px}
+@media(orientation:portrait){#rotate{display:flex}}
+@media(orientation:landscape){#rotate{display:none}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="left"><div id="stick"></div></div>
+ <div id="look"></div>
+ <div id="crosshair"></div>
+ <div id="right">
+  <button class="action selected" id="gravel">ЩЕБЕНЬ<br>Уложить</button>
+  <button class="action" id="asphalt">АСФАЛЬТ<br>Уложить</button>
+  <button class="action" id="roll">КАТОК<br>Выровнять</button>
+ </div>
+ <div id="hint">Двигайся джойстиком • Поворачивай обзор пальцем справа</div>
+</div>
+<div id="start"><div id="panel"><h1>🏗️ ROAD BUILDER 3D</h1><p>Построй свою первую дорогу! Подготовь основание, уложи щебень, добавь асфальт и выровняй его катком.</p><p>Держи телефон боком для игры.</p><button id="play">НАЧАТЬ СТРОЙКУ</button></div></div>
+<div id="rotate">↻<br><br><b>Поверни телефон боком</b><br>Игра работает в горизонтальном режиме</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const mount=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x91c5e8); scene.fog=new THREE.Fog(0x91c5e8,35,100);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,180);
+camera.position.set(0,1.8,9);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x71805c,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,1.15); sun.position.set(-12,22,10); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const grass=mat(0x5b9b48), dirt=mat(0x806044), gravelMat=mat(0xaaa9a1), asphaltMat=mat(0x30343a), white=mat(0xf5f0d7), yellow=mat(0xf4c542), dark=mat(0x343b40), skin=mat(0xf0bd8b), blue=mat(0x2775bf);
+function cube(x,y,z,w,h,d,m,shadow=true){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;scene.add(o);return o}
+cube(0,-.35,0,100,.5,100,grass);
+cube(0,-.08,-15,12,.18,60,dirt);
+for(let i=0;i<24;i++){let x=(Math.random()-.5)*70,z=-38+Math.random()*65;cube(x,0,z,1+Math.random()*2,.8+Math.random()*2,1+Math.random()*2,grass)}
+// Finished asphalt avenue with clean white lane markings
+const roadMat=mat(0x30343a), lineMat=mat(0xf5f5ee);
+cube(0,-.055,-15,12.0,.22,90,roadMat);
+for(let z=-57;z<30;z+=7){
+  cube(0,.067,z,.16,.025,3.2,lineMat);
+}
+cube(-5.72,.065,-15,.12,.025,90,lineMat);
+cube(5.72,.065,-15,.12,.025,90,lineMat);
+// No loose materials, cones, barriers or construction equipment remain on the finished road.
+const sections=[]; const N=0;
+// Beautiful suburban avenue: detailed two-storey villas, landscaped gardens and enterable interiors
+const villaWalls=[0xd8b18a,0x91b7c8,0xd6c17d,0xb9a0b7,0xd2d4cb,0x9eae8d,0xc98e78,0xb8c3d0];
+const villaRoofs=[0x303943,0x4a3832,0x3c4548,0x51443e,0x39404a];
+const windowMat=new THREE.MeshStandardMaterial({color:0x76a8bb,metalness:.12,roughness:.25});
+const trim=mat(0xe4e1d8), drivewayMat=mat(0x777b7b);
+const woodTones=[0x76513a,0x936b47,0x5d4939,0xa27b51];
+function makeVilla(side,z,index){
+  const x=side*(22.5+(index%3)*.8), width=8.2+(index%2)*1.2, depth=8.5+(index%3)*.65;
+  const wall=mat(villaWalls[index%villaWalls.length]), roof=mat(villaRoofs[index%villaRoofs.length]);
+  const front=x-side*width/2, back=x+side*width/2, doorZ=z;
+  // Front lawn, stone path, driveway, flower beds and shrubs
+  cube(x,0.015,z,width+7,.08,depth+9,grass);
+  cube(side*12.5,.07,z,width*1.05,.12,depth+5,drivewayMat);
+  cube(side*10.0,.12,z,Math.max(1,Math.abs(front-side*6.5)),.12,1.35,mat(0xb9b4a9));
+  cube(front-side*.9,.09,doorZ,.9,.12,2.0,mat(0xb9b4a9));
+  for(let n=-3;n<=3;n++){
+    if(Math.abs(n)<2) continue;
+    const flower=new THREE.Mesh(new THREE.SphereGeometry(.22,7,6),mat([0xe7a6b4,0xf0d36c,0xb7a6e8][(n+index+6)%3]));
+    flower.position.set(x+n*.75,.34,z+depth/2+2.35);scene.add(flower);
+  }
+  // Keep the entrance and path completely clear: no fence across the doorway.
+  // Interior floor and ceiling, plus four walls with a real doorway opening in the front wall
+  cube(x,.12,z,width-.24,.22,depth-.24,mat(0xc9b79d));
+  cube(x,3.12,z,width-.2,.16,depth-.2,mat(0xf5f0e7));
+  cube(back,1.65,z,.22,3.15,depth,wall);
+  cube(x,1.65,z-depth/2,width,3.15,.22,wall);
+  cube(x,1.65,z+depth/2,width,3.15,.22,wall);
+  // Front wall split into two sections, leaving a doorway
+  const doorWidth=1.35, doorHeight=2.25, sideWall=(depth-doorWidth)/2;
+  cube(front,1.65,doorZ-doorWidth/2-sideWall/2,.22,3.15,sideWall,wall);
+  cube(front,1.65,doorZ+doorWidth/2+sideWall/2,.22,3.15,sideWall,wall);
+  // Open entrance: no door leaf, bars or barrier blocking the doorway.
+  // Upper floor, gabled-style roof silhouette, fascia and balcony
+  cube(x,3.72,z,width*.88,1.15,depth*.86,wall);
+  cube(x,4.35,z,width*1.04,.22,depth*1.02,roof);
+  // Facade finish: timber cladding strips and stone/concrete base, not plain white walls
+  cube(front-side*.04,.48,z,width*.9,.62,.12,mat(0x69645b));
+  for(let plank=0;plank<13;plank++){
+    const pz=z-depth*.43+plank*(depth*.86/12);
+    cube(front-side*.10,2.55,pz,.08,.07,.07,mat(woodTones[(plank+index)%woodTones.length]));
+    cube(front-side*.10,3.02,pz,.08,.07,.07,mat(woodTones[(plank+index+1)%woodTones.length]));
+  }
+  // Corner columns give the house a solid, finished structure
+  for(const xx of [front,back]) for(const zz of [z-depth/2,z+depth/2]) cube(xx,1.65,zz,.28,3.25,.28,mat(0x81796e));
+  // Balcony projecting toward the street with slab, railings and posts
+  const balconyX=front-side*.85, balconyZ=z-depth*.08;
+  cube(balconyX,3.12,balconyZ,1.9,.16,2.9,mat(0xd5d0c8));
+  cube(balconyX-side*.9,3.65,balconyZ, .10,1.0,2.9,trim);
+  for(let k=-1;k<=1;k++) cube(balconyX-side*.9,3.55,balconyZ+k*1.35,.13,1.0,.13,trim);
+  cube(balconyX-side*.9,4.15,balconyZ,.16,.12,2.9,trim);
+  // Large windows with frames, mullions and sills on both storeys
+  for(let floor=0;floor<2;floor++) for(let k=-1;k<=1;k++){
+    const wx=front-side*.13, wz=z+k*2.35, wy=1.55+floor*2.18;
+    cube(wx,wy,wz,.08,1.18,1.42,windowMat);
+    cube(wx-side*.07,wy,wz,.09,1.3,1.54,trim);
+    cube(wx-side*.1,wy,wz,.11,.07,1.58,trim);
+    cube(wx-side*.1,wy,wz,.11,1.18,.07,trim);
+  }
+  // Interior: sofa, coffee table, kitchen counter, stairs, lamps and upstairs bed
+  cube(x+side*.9,.62,z-depth*.13,2.0,.85,1.05,mat(0x647d87));
+  cube(x+side*.9,1.08,z-depth*.13,2.05,.18,1.1,mat(0x9babb0));
+  cube(x+side*.25,.42,z-depth*.13,1.0,.12,.75,mat(0x805b3d));
+  cube(x-side*1.2,.72,z+depth*.25,2.0,.9,.65,mat(0xb7b0a1));
+  for(let k=0;k<6;k++) cube(x+side*(1.9-k*.18),.25+k*.25,z+depth*.34,.9,.12,.65,mat(0x9a8b79));
+  cube(x+side*.9,3.55,z+depth*.22,1.7,.25,2.0,mat(0x9d8c7d));
+  cube(x+side*.9,3.92,z+depth*.22,1.6,.5,1.9,mat(0xe7ded0));
+  // Parked family car in selected villa driveways
+  if(index%3===0){
+    const carX=side*12.5, carZ=z+1.0;
+    const paint=mat([0x263e62,0x8e2925,0xc7cdd0,0x25282b,0x536b4f][Math.floor(index/3)%5],.2);
+    const glass=mat(0x172b38,.12), rubber=mat(0x111315,.98), chrome=mat(0xc3cbd0,.2), lamp=mat(0xfff3cf,.18), tail=mat(0xc52c25,.22);
+    // Real garage with open entrance facing the street; the car is parked inside.
+    const gx=carX, gz=carZ;
+    const garageWall=mat(0xc5c4bd), garageRoof=mat(0x3b4248);
+    cube(gx+side*2.45,1.45,gz, .22,2.9,4.2,garageWall);
+    cube(gx,1.45,gz-2.0,4.9,2.9,.22,garageWall);
+    cube(gx,1.45,gz+2.0,4.9,2.9,.22,garageWall);
+    cube(gx+side*.05,2.98,gz,5.0,.22,4.35,garageRoof);
+    // Garage interior floor and a simple wall light
+    cube(gx,.12,gz,4.8,.12,4.0,mat(0x777b7b));
+    cube(gx+side*2.25,2.35,gz, .06,.18,.65,mat(0xffe6a3));
+    // Car body: length along the driveway, with hood, cabin, windows and bumpers.
+    cube(carX,.67,carZ,3.65,.62,1.78,paint);
+    cube(carX-side*.12,1.12,carZ,2.05,.72,1.48,paint);
+    cube(carX-side*.12,1.18,carZ,1.88,.53,1.34,glass);
+    // Distinct front/rear bumpers, grille, headlights and rear lamps
+    cube(carX-side*1.88,.62,carZ,.16,.25,1.82,chrome);
+    cube(carX+side*1.88,.62,carZ,.16,.24,1.82,dark);
+    cube(carX-side*1.91,.73,carZ,.035,.19,.62,dark);
+    for(const wz of [-.61,.61]){
+      cube(carX-side*1.94,.83,carZ+wz,.055,.17,.34,lamp);
+      cube(carX+side*1.94,.82,carZ+wz,.055,.16,.32,tail);
+    }
+    // Side mirrors and window pillars
+    for(const wz of [-.78,.78]) cube(carX-side*.55,1.15,carZ+wz,.28,.16,.18,paint);
+    for(const dx of [-.78,.78]) cube(carX-side*.12,1.18,carZ+dx,.08,.56,.07,dark);
+    // Door seams and lower side trim
+    for(const dx of [-.48,.48]) cube(carX+side*dx,.72,carZ+side*.895,.025,.42,.018,dark);
+    cube(carX,.43,carZ+side*.9,2.4,.07,.025,chrome);
+    for(const wx of [-.91,.91]) for(const dx of [-1.05,1.05]){
+      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.2,16),rubber);
+      wheel.rotation.x=Math.PI/2;wheel.position.set(carX+side*dx,.42,carZ+wx);wheel.castShadow=true;scene.add(wheel);
+      const hub=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.205,12),chrome);hub.rotation.x=Math.PI/2;hub.position.set(carX+side*dx,.42,carZ+wx);scene.add(hub);
+    }
+    // Metallic wheel hubs and visible wheel arches
+    for(const dx of [-1.05,1.05]) cube(carX+side*dx,.43,carZ, .62,.12,1.92,dark);
+  }
+  // Front garden trees, clipped hedges, lamps and planter boxes
+  for(let n of [-1,1]){
+    cube(x+n*(width/2+1.25),.9,z+depth/2+1.7,.18,1.8,.18,mat(0x44484a));
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.18,8,8),mat(0xffe6a3));lamp.position.set(x+n*(width/2+1.25),1.9,z+depth/2+1.7);scene.add(lamp);
+    cube(x+n*(width/2+2),.75,z-depth/2,.35,1.5,.35,mat(0x76513a));
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(1.05,8,7),mat(index%2?0x397d42:0x4c914b));crown.position.set(x+n*(width/2+2),2.1,z-depth/2);crown.castShadow=true;scene.add(crown);
+    cube(x+n*(width/2+1.6),.35,z+depth/2+2.3,1.5,.55,.55,mat(0x596f42));
+  }
+}
+for(let i=0;i<8;i++){const z=10-i*12.0;makeVilla(-1,z,i);makeVilla(1,z,i+3)}
+const worker=new THREE.Group();
+const torso=new THREE.Mesh(new THREE.BoxGeometry(.65,.85,.35),blue);torso.position.y=1.35;worker.add(torso);
+const head=new THREE.Mesh(new THREE.BoxGeometry(.48,.48,.45),skin);head.position.y=2.02;worker.add(head);
+const helmet=new THREE.Mesh(new THREE.BoxGeometry(.62,.16,.58),yellow);helmet.position.y=2.34;worker.add(helmet);
+for(let s of [-1,1]){let leg=new THREE.Mesh(new THREE.BoxGeometry(.24,.7,.27),dark);leg.position.set(s*.19,.55,0);worker.add(leg);let arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.7,.22),skin);arm.position.set(s*.44,1.35,0);worker.add(arm)}
+worker.position.set(0,0,8);worker.visible=false;scene.add(worker);
+let yaw=0,pitch=0,moveX=0,moveY=0,lookOn=false,lastX=0,lastY=0,selected='gravel',placed=0;
+const left=document.getElementById('left'),stick=document.getElementById('stick'),look=document.getElementById('look');
+function joy(e){const r=left.getBoundingClientRect(),p=e.touches?e.touches[0]:e;let dx=p.clientX-(r.left+r.width/2),dy=p.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),max=43;if(len>max){dx*=max/len;dy*=max/len}stick.style.transform=`translate(${dx}px,${dy}px)`;moveX=dx/max;moveY=dy/max}
+left.addEventListener('pointerdown',e=>{left.setPointerCapture(e.pointerId);joy(e)});left.addEventListener('pointermove',e=>{if(e.buttons)joy(e)});['pointerup','pointercancel'].forEach(ev=>left.addEventListener(ev,()=>{moveX=moveY=0;stick.style.transform=''}));
+look.addEventListener('pointerdown',e=>{look.setPointerCapture(e.pointerId);lookOn=true;lastX=e.clientX;lastY=e.clientY});
+look.addEventListener('pointermove',e=>{if(!lookOn)return;let dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=Math.max(-.55,Math.min(.5,pitch-dy*.003))});
+['pointerup','pointercancel'].forEach(ev=>look.addEventListener(ev,()=>lookOn=false));
+function choose(s){selected=s;document.querySelectorAll('.action').forEach(b=>b.classList.remove('selected'));document.getElementById(s).classList.add('selected')}
+function update(){}
+function act(){let sec=sections.find(s=>selected==='gravel'?!s.gravel:selected==='asphalt'?s.gravel&&!s.asphalt:false);if(!sec)return;if(selected==='gravel'){sec.gravel=cube(0,.16,sec.z,11.65,.16,2.9,gravelMat); }else if(selected==='asphalt'){sec.asphalt=cube(0,.28,sec.z,11.55,.12,2.85,asphaltMat)}update()}
+document.getElementById('gravel').addEventListener('pointerdown',e=>{e.preventDefault();choose('gravel');act()});
+document.getElementById('asphalt').addEventListener('pointerdown',e=>{e.preventDefault();choose('asphalt');act()});
+document.getElementById('roll').addEventListener('pointerdown',e=>{e.preventDefault();choose('roll');let sec=sections.find(s=>s.asphalt&&!s.rolled);if(sec){sec.rolled=true;sec.asphalt.material=mat(0x24282d);update()}});
+document.getElementById('play').onclick=async()=>{try{if(screen.orientation?.lock)await screen.orientation.lock('landscape')}catch(e){}document.getElementById('start').style.display='none'};
+let clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));let v=forward.multiplyScalar(-moveY).add(right.multiplyScalar(moveX));if(v.length()>1)v.normalize();worker.position.addScaledVector(v,dt*5);worker.position.x=Math.max(-22,Math.min(22,worker.position.x));worker.position.z=Math.max(-43,Math.min(9,worker.position.z));camera.position.set(worker.position.x,worker.position.y+1.85,worker.position.z);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body></html>
